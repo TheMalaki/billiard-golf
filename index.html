@@ -146,6 +146,13 @@ body.noanim #app :not(.spin),body.noanim #app:not(.spin){animation:none!importan
 body.noanim .ov,body.noanim .md{animation:none!important}
 body.noanim header button,body.noanim .btn,body.noanim .strow,body.noanim .stl{transition:none!important}
 @media (prefers-reduced-motion:reduce){#app :not(.spin),.ov,.md{animation:none!important;transition:none!important}}
+
+.md h3{margin:0 0 8px;font-size:20px}
+.md .err{color:#ffb3b3;font-size:14px;margin-top:8px}
+.md .okm{color:#9bffb0;font-size:14px;margin-top:8px}
+.md .lnk{background:none;border:0;color:var(--par);text-decoration:underline;padding:6px 4px;font-size:14px}
+.md .note{font-size:13px;color:var(--mut);margin-top:8px}
+.acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media (max-aspect-ratio:1/1){.st{flex-direction:column}.stl,.str{flex:none;width:100%}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -484,8 +491,8 @@ function applyExternal(str){
     S=n;lastStr=str;render(true);
   }catch(e){}
 }
-window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue&&e.newValue!==lastStr&&drag===null&&!modal&&!W.spinning)applyExternal(e.newValue);});
-setInterval(()=>{try{const cur=localStorage.getItem(KEY);if(cur&&cur!==lastStr&&drag===null&&!modal&&!W.spinning)applyExternal(cur);}catch(e){}},1000);
+window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue&&e.newValue!==lastStr&&drag===null&&!modal&&!AU.open&&!W.spinning)applyExternal(e.newValue);});
+setInterval(()=>{try{const cur=localStorage.getItem(KEY);if(cur&&cur!==lastStr&&drag===null&&!modal&&!AU.open&&!W.spinning)applyExternal(cur);}catch(e){}},1000);
 function ask(msg,fn){modal={msg:msg,fn:fn};}
 function askText(msg,val,fn,copy){modal={msg:msg,val:val,input:true,fn:fn,copy:!!copy};}
 function info(msg){modal={msg:msg,info:true};}
@@ -712,7 +719,7 @@ function renderBoard(){
   const f=S.lbf||'*';
   const names=[...new Set(S.board.map(e=>e.course))];
   const list=S.board.filter(e=>f=='*'||e.course==f).slice().sort((a,b)=>a.diff-b.diff||a.total-b.total||String(a.date).localeCompare(String(b.date)));
-  let o=`<div class="card"><h2>Leaderboard</h2><select id="lbsel"><option value="*" ${f=='*'?'selected':''}>All courses</option>`+
+  let o=renderOnline()+`<div class="card"><h2>${fbOn()?'📱 On this device':'Leaderboard'}</h2><select id="lbsel"><option value="*" ${f=='*'?'selected':''}>All courses</option>`+
     names.map(n=>`<option value="${esc(n)}" ${f==n?'selected':''}>${esc(n)}</option>`).join('')+`</select>`;
   if(!list.length)o+=`<div class="small">No rounds saved yet. Score all 18 holes in the Play tab, then tap “Save round to leaderboard”.</div>`;
   else{
@@ -740,7 +747,7 @@ function renderBoard(){
 }
 function renderMore(){
   const bgName={dark:'Dark',transparent:'Transparent',green:'Green screen'}[S.stream.bg];
-  return `<div class="card"><h2>📺 Stream</h2>
+  return renderAccount()+`<div class="card"><h2>📺 Stream</h2>
   <div class="small" style="margin-top:0">Show the game as an overlay for your stream. Clean view hides everything except the scores.</div>
   <div class="rowb"><button class="btn" data-act="stopen">▶ Open stream view</button><button class="btn" data-act="stcleanopen">🎬 Clean view</button></div>
   <div class="rowb"><button class="btn alt" data-act="stbg">Background: ${bgName}</button><button class="btn alt" data-act="stsort">Sort by score: ${S.stream.sort?'On':'Off'}</button><button class="btn alt" data-act="stlink">Link for OBS</button></div>
@@ -892,9 +899,12 @@ function unlockFor(name,sc,c,total,dif,beat){
   return fresh;
 }
 function saveRound(){
+  const u0=me(),ups=[];
+  if(fbOn()&&!u0){info('Log in or create an account to save your rounds to the leaderboard. You can keep playing as a guest.');return;}
   const c=C(),saved=[],skipped=[],par=c.pars.reduce((a,b)=>a+b,0),res=[],newAch=[];
   S.players.forEach((n,p)=>{
     if(S.cpus[p])return;
+    if(fbOn()&&u0&&n.trim().toLowerCase()!==u0.name.toLowerCase()){if(played(p))skipped.push(n+' (guest: log in to save)');return;}
     const sc=S.scores[p];
     if(!sc.every(v=>v>0)){if(played(p))skipped.push(n+' (incomplete)');return;}
     const key=n+'|'+c.name+'|'+sc.join(',');
@@ -902,7 +912,8 @@ function saveRound(){
     const total=sc.reduce((a,b)=>a+b,0),dif=total-par;
     const oldBest=S.board.filter(e=>e.player.trim().toLowerCase()===n.trim().toLowerCase()&&e.course===c.name).map(e=>e.diff);
     const best=oldBest.length?Math.min(...oldBest):null;
-    S.board.push({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),key:key,player:n,course:c.name,type:ty(),total:total,diff:dif,date:new Date().toISOString().slice(0,10),scores:sc.slice()});
+    const ent={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),key:key,player:n,course:c.name,type:ty(),total:total,diff:dif,date:new Date().toISOString().slice(0,10),scores:sc.slice()};
+    S.board.push(ent);if(fbOn())ups.push(ent);
     saved.push(n);
     if(best!==null&&dif<best){celebQ.unshift({p:p,kind:'record',icon:'🏆',msg:'NEW PERSONAL BEST!',parts:30});if(!celeb)nextCeleb();res.push(n+' set a new personal best on '+c.name+' ('+fmt(dif)+')');}
     else if(best!==null&&dif===best){celebQ.unshift({p:p,kind:'recordtie',icon:'🤝',msg:'PERSONAL BEST TIED!',parts:14});if(!celeb)nextCeleb();res.push(n+' tied their personal best on '+c.name+' ('+fmt(dif)+')');}
@@ -915,6 +926,7 @@ function saveRound(){
     unlockFor(n,sc,c,total,dif,beat).forEach(a=>newAch.push(n+' '+a.i+' '+a.n));
   });
   info((saved.length?'Saved: '+saved.join(', ')+'. ':'Nothing saved. ')+(res.length?res.join(', ')+'. ':'')+(newAch.length?'🏅 New achievements: '+newAch.join('; ')+'. ':'')+(skipped.length?'Skipped: '+skipped.join(', ')+'. ':'')+(saved.length?'':'A human player needs a score on all 18 holes.'));
+  if(ups.length)uploadRounds(ups);
 }
 function applyTheme(){
   const id=curTheme();
@@ -956,7 +968,8 @@ function render(skip){
       :`<button class="btn" data-act="mok">OK</button>${m.copy?'<button class="btn alt" data-act="mcopy">Copy</button>':''}${m.info?'':'<button class="btn alt" data-act="mcancel">Cancel</button>'}`;
     mh=`<div class="ov"><div class="md"><div>${esc(m.msg)}</div>${m.input?`<input id="minput" value="${esc(m.val||'')}">`:''}<div class="rowb">${btns}</div></div></div>`;
   }
-  document.getElementById('modal').innerHTML=mh+(celeb?celebHTML():'');
+  document.getElementById('modal').innerHTML=mh+authHTML()+(celeb?celebHTML():'');
+  if(t=='board'&&fbOn()&&!ON.tried&&!ON.loading){ON.tried=true;setTimeout(loadOnline,0);}
   if(m&&m.input){const mi=document.getElementById('minput');if(mi&&mi.select){mi.focus();mi.select();}}
   if(!skip)save();
 }
@@ -992,7 +1005,188 @@ function addCpu(){
     S.players.push(name);S.cpus.push(lv);S.scores.push(Array(18).fill(0));
   });
 }
+
+/* ---------- online accounts (Firebase, REST) ---------- */
+const FB={apiKey:'AIzaSyAG4b1HhTuml6QQYqojlkf2kRrRlsUUZPk',projectId:'billards-golf'};
+const fbOn=()=>!!(FB.apiKey&&FB.projectId);
+const AKEY='billardgolf_auth_v1',IDT='https://identitytoolkit.googleapis.com/v1/';
+let AU={user:null,open:false,mode:'login',err:'',msg:'',busy:false,tok:'',exp:0,f:null};
+let ON={rows:null,loading:false,err:'',course:'*',tried:false};
+const me=()=>AU.user&&AU.user.name?AU.user:null;
+function loadAuth(){try{const a=JSON.parse(localStorage.getItem(AKEY));if(a&&a.refresh&&a.uid&&a.name)AU.user=a;}catch(e){}}
+function saveAuth(){try{if(AU.user&&AU.user.name)localStorage.setItem(AKEY,JSON.stringify(AU.user));else localStorage.removeItem(AKEY);}catch(e){}}
+loadAuth();
+async function jpost(url,body,tok){
+  const h={'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;
+  const r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify(body)});
+  let j={};try{j=await r.json();}catch(e){}
+  if(!r.ok){const m=j&&j.error&&j.error.message;const e=new Error(typeof m=='string'?m:'HTTP '+r.status);e.status=r.status;throw e;}
+  return j;
+}
+async function token(){
+  if(!AU.user)throw new Error('NOT_LOGGED');
+  if(AU.tok&&Date.now()<AU.exp-60000)return AU.tok;
+  const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FB.apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(AU.user.refresh)});
+  const j=await r.json();
+  if(!r.ok)throw new Error((j.error&&j.error.message)||'TOKEN');
+  AU.tok=j.id_token;AU.exp=Date.now()+(+j.expires_in)*1000;
+  if(j.refresh_token&&j.refresh_token!==AU.user.refresh){AU.user.refresh=j.refresh_token;saveAuth();}
+  return AU.tok;
+}
+const FSB=()=>'https://firestore.googleapis.com/v1/projects/'+FB.projectId+'/databases/(default)/documents';
+const fsv=v=>typeof v=='number'?{integerValue:String(Math.round(v))}:Array.isArray(v)?{arrayValue:{values:v.map(fsv)}}:{stringValue:String(v)};
+const fsf=o=>{const f={};Object.keys(o).forEach(k=>f[k]=fsv(o[k]));return{fields:f};};
+const unfs=v=>v.stringValue!==undefined?v.stringValue:v.integerValue!==undefined?+v.integerValue:v.doubleValue!==undefined?+v.doubleValue:v.arrayValue?(v.arrayValue.values||[]).map(unfs):null;
+const fsCreate=(coll,id,o,tok)=>jpost(FSB()+'/'+coll+'?documentId='+encodeURIComponent(id),fsf(o),tok);
+const AERR={EMAIL_EXISTS:'This email already has an account. Try logging in.',INVALID_EMAIL:'This email address looks invalid.',WEAK_PASSWORD:'Password too weak (at least 6 characters).',INVALID_LOGIN_CREDENTIALS:'Wrong email or password.',EMAIL_NOT_FOUND:'Wrong email or password.',INVALID_PASSWORD:'Wrong email or password.',TOO_MANY_ATTEMPTS_TRY_LATER:'Too many attempts. Try again later.',OPERATION_NOT_ALLOWED:'Email sign-in is not enabled for this project.',NAME_TAKEN:'This username is already taken. Choose another one.',USER_DISABLED:'This account is disabled.'};
+function aerr(e){const k=String(e.message||'').split(' ')[0];return AERR[k]||('Something went wrong ('+(e.message||'network error')+'). Please try again.');}
+const validName=n=>/^[A-Za-z0-9_-]{3,16}$/.test(n);
+async function claimName(name,uid,tok){
+  try{await fsCreate('players',name.toLowerCase(),{uid:uid,name:name,created:todayStr()},tok);}
+  catch(e){if(e.status===409)throw new Error('NAME_TAKEN');throw e;}
+  await fsCreate('users',uid,{name:name,created:todayStr()},tok);
+}
+async function doRegister(name,email,pw){
+  const su=await jpost(IDT+'accounts:signUp?key='+FB.apiKey,{email:email,password:pw,returnSecureToken:true});
+  try{await claimName(name,su.localId,su.idToken);}
+  catch(e){try{await jpost(IDT+'accounts:delete?key='+FB.apiKey,{idToken:su.idToken});}catch(x){}throw e;}
+  AU.tok=su.idToken;AU.exp=Date.now()+(+su.expiresIn)*1000;
+  AU.user={uid:su.localId,name:name,email:email,refresh:su.refreshToken};saveAuth();
+}
+async function doLogin(email,pw){
+  const si=await jpost(IDT+'accounts:signInWithPassword?key='+FB.apiKey,{email:email,password:pw,returnSecureToken:true});
+  AU.tok=si.idToken;AU.exp=Date.now()+(+si.expiresIn)*1000;
+  const r=await fetch(FSB()+'/users/'+si.localId,{headers:{Authorization:'Bearer '+si.idToken}});
+  if(r.status===404){AU.user={uid:si.localId,name:'',email:email,refresh:si.refreshToken};return 'claim';}
+  if(!r.ok)throw new Error('PROFILE');
+  const j=await r.json();
+  AU.user={uid:si.localId,name:unfs(j.fields.name),email:email,refresh:si.refreshToken};saveAuth();return 'ok';
+}
+async function doClaim(name){
+  await claimName(name,AU.user.uid,await token());
+  AU.user.name=name;saveAuth();
+}
+function doLogout(){AU.user=null;AU.tok='';AU.exp=0;saveAuth();}
+function adoptName(){
+  const u=me();if(!u)return;const k=u.name.toLowerCase();
+  if(S.players.some((x,i)=>!S.cpus[i]&&x.trim().toLowerCase()===k))return;
+  const i=S.players.findIndex((x,j)=>!S.cpus[j]);if(i>=0)S.players[i]=u.name;
+}
+async function pushRound(e){
+  const u=me();if(!u)throw new Error('NOT_LOGGED');const tok=await token();
+  const id=u.uid+'_'+hashStr(e.key).toString(36);
+  try{await fsCreate('rounds',id,{uid:u.uid,player:u.name,course:e.course,type:e.type||'rack',total:e.total,diff:e.diff,date:e.date,scores:e.scores},tok);}
+  catch(x){if(x.status!==409)throw x;}
+}
+async function uploadRounds(list){
+  let ok=0,bad=0;
+  for(const e of list){try{await pushRound(e);delete e.pend;ok++;}catch(x){e.pend=1;bad++;}}
+  save();
+  const add=bad?'☁ Could not save online. It is kept on this device and will be sent next time you open the app while logged in.':'☁ Saved to the online leaderboard.';
+  if(modal&&modal.info)modal.msg+=' '+add;else modal={msg:add,info:true};
+  ON.tried=false;render(true);
+}
+function retryPending(){
+  const u=me();if(!u||!fbOn())return;
+  const list=S.board.filter(e=>e.pend&&e.player.trim().toLowerCase()===u.name.toLowerCase());
+  if(list.length)(async()=>{for(const e of list){try{await pushRound(e);delete e.pend;}catch(x){}}save();ON.tried=false;})();
+}
+async function loadOnline(){
+  if(!fbOn()||ON.loading)return;
+  ON.loading=true;ON.err='';render(true);
+  try{
+    const q={from:[{collectionId:'rounds'}],limit:200};
+    if(ON.course!=='*')q.where={fieldFilter:{field:{fieldPath:'course'},op:'EQUAL',value:{stringValue:ON.course}}};
+    else q.orderBy=[{field:{fieldPath:'diff'},direction:'ASCENDING'}];
+    const j=await jpost(FSB()+':runQuery',{structuredQuery:q});
+    ON.rows=j.filter(x=>x.document).map(x=>{const f=x.document.fields,o={};Object.keys(f).forEach(k=>o[k]=unfs(f[k]));return o;})
+      .sort((a,b)=>a.diff-b.diff||a.total-b.total||String(a.date).localeCompare(String(b.date)));
+  }catch(e){ON.err='Could not load the online leaderboard ('+(e.message||'network error')+').';}
+  ON.loading=false;render(true);
+}
+function renderOnline(){
+  if(!fbOn())return '';
+  const u=me(),medal=['🥇','🥈','🥉'];
+  const names=[...new Set(S.courses.map(c=>c.name).concat((ON.rows||[]).map(r=>r.course)))];
+  let o=`<div class="card"><h2>🌍 Online leaderboard</h2><select id="onsel"><option value="*" ${ON.course=='*'?'selected':''}>All courses</option>`+
+    names.map(n=>`<option value="${esc(n)}" ${ON.course==n?'selected':''}>${esc(n)}</option>`).join('')+`</select>`;
+  if(ON.loading)o+=`<div class="small">Loading…</div>`;
+  else if(ON.err)o+=`<div class="warn">${esc(ON.err)}</div>`;
+  else if(ON.rows&&!ON.rows.length)o+=`<div class="small">No online rounds yet. Be the first: log in, finish 18 holes and save your round.</div>`;
+  else if(ON.rows){
+    o+=`<div class="scroll"><table><tr><th>#</th><th class="name">Player</th>${ON.course=='*'?'<th>Course</th>':''}<th>Total</th><th>+/−</th><th>Date</th></tr>`;
+    ON.rows.slice(0,50).forEach((e,i)=>{
+      const mine=u&&e.player.toLowerCase()===u.name.toLowerCase();
+      o+=`<tr class="${mine?'cur':''}"><td>${medal[i]||i+1}</td><td class="name">${esc(e.player)}</td>${ON.course=='*'?`<td>${esc(e.course)}</td>`:''}<td><b>${e.total}</b></td><td class="${e.diff<0?'under':e.diff>0?'over':''}">${fmt(e.diff)}</td><td>${esc(e.date||'')}</td></tr>`;
+    });
+    o+=`</table></div>`;
+  }
+  o+=`<div class="rowb"><button class="btn alt" data-act="onrefresh">↻ Refresh</button>${u?'':'<button class="btn" data-act="auopen" data-v="login">Log in to save your rounds</button>'}</div></div>`;
+  return o;
+}
+function renderAccount(){
+  if(!fbOn())return '';
+  const u=me();
+  if(u)return `<div class="card"><h2>👤 Account</h2><div class="acc"><div>Signed in as <b>${esc(u.name)}</b><br><small>${esc(u.email||'')}</small></div></div>
+  <div class="rowb"><button class="btn alt" data-act="aulogout">Log out</button></div>
+  <div class="small">Your rounds are saved to the online leaderboard under this username. Only the player named <b>${esc(u.name)}</b> can be saved online; other players on this device are guests.</div></div>`;
+  return `<div class="card"><h2>👤 Account</h2><div>You are playing as a <b>guest</b>. You can play freely, but you cannot save scores to the leaderboard.</div>
+  <div class="rowb"><button class="btn" data-act="auopen" data-v="register">Create an account</button><button class="btn alt" data-act="auopen" data-v="login">Log in</button></div></div>`;
+}
+function authHTML(){
+  if(!AU.open)return '';
+  const m=AU.mode,f=AU.f||{},v=k=>esc(f[k]||''),dis=AU.busy?'disabled':'';
+  const err=AU.err?`<div class="err">${esc(AU.err)}</div>`:'',ok=AU.msg?`<div class="okm">${esc(AU.msg)}</div>`:'';
+  const nameIn=`<input id="au_name" placeholder="Username (3-16: letters, numbers, _ -)" maxlength="16" autocapitalize="off" autocomplete="username" value="${v('name')}">`;
+  const mailIn=`<input id="au_email" type="email" placeholder="Email" autocomplete="email" value="${v('email')}">`;
+  const pwIn=`<input id="au_pw" type="password" placeholder="Password (6+ characters)" autocomplete="${m=='register'?'new-password':'current-password'}" value="${v('pw')}">`;
+  const go=t=>`<button class="btn" data-act="ausubmit" ${dis}>${AU.busy?'Please wait…':t}</button>`;
+  const lnk=(mode,t)=>`<button class="lnk" data-act="auopen" data-v="${mode}">${t}</button>`;
+  let h='';
+  if(m=='welcome')h=`<h3>🎱 Welcome to Billiard Golf!</h3><div>Create a free account to save your rounds on the online leaderboard. You can also play as a guest, but guests cannot save scores to the leaderboard.</div>
+    <div class="rowb"><button class="btn" data-act="auopen" data-v="register">Create an account</button><button class="btn alt" data-act="auopen" data-v="login">Log in</button><button class="btn alt" data-act="auclose">Play as guest</button></div>`;
+  else if(m=='register')h=`<h3>Create your account</h3>${nameIn}${mailIn}${pwIn}${err}<div class="note">Your username is shown on the leaderboard. Your email is only used to log in and reset your password. It is never shown to other players.</div>
+    <div class="rowb">${go('Create account')}<button class="btn alt" data-act="auclose">Cancel</button></div><div>${lnk('login','I already have an account')}</div>`;
+  else if(m=='login')h=`<h3>Log in</h3>${mailIn}${pwIn}${err}
+    <div class="rowb">${go('Log in')}<button class="btn alt" data-act="auclose">Cancel</button></div><div>${lnk('reset','Forgot password?')} ${lnk('register','Create an account')}</div>`;
+  else if(m=='reset')h=`<h3>Reset password</h3><div>We will email you a link to choose a new password.</div>${mailIn}${err}${ok}
+    <div class="rowb">${go('Send link')}<button class="btn alt" data-act="auopen" data-v="login">Back</button></div>`;
+  else if(m=='claim')h=`<h3>Choose your username</h3><div>Your account has no username yet.</div>${nameIn}${err}
+    <div class="rowb">${go('Save username')}<button class="btn alt" data-act="aulogout">Cancel</button></div>`;
+  return `<div class="ov"><div class="md">${h}</div></div>`;
+}
+async function authSubmit(){
+  if(AU.busy)return;
+  const val=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  AU.f={name:val('au_name').trim(),email:val('au_email').trim(),pw:val('au_pw')};
+  const f=AU.f,m=AU.mode;AU.err='';AU.msg='';
+  const bad=t=>{AU.err=t;render(true);};
+  if((m=='register'||m=='claim')&&!validName(f.name))return bad('Username: 3 to 16 characters, letters, numbers, _ or - only.');
+  if((m=='register'||m=='login'||m=='reset')&&!/^\S+@\S+\.\S+$/.test(f.email))return bad('Please enter a valid email address.');
+  if(m=='register'&&f.pw.length<6)return bad('Password: at least 6 characters.');
+  if(m=='login'&&!f.pw)return bad('Enter your password.');
+  AU.busy=true;render(true);
+  let done=false;
+  try{
+    if(m=='register'){await doRegister(f.name,f.email,f.pw);done=true;}
+    else if(m=='login'){const r=await doLogin(f.email,f.pw);if(r=='claim'){AU.mode='claim';AU.f={name:'',email:f.email,pw:''};}else done=true;}
+    else if(m=='claim'){await doClaim(f.name);done=true;}
+    else if(m=='reset'){await jpost(IDT+'accounts:sendOobCode?key='+FB.apiKey,{requestType:'PASSWORD_RESET',email:f.email});AU.msg='Link sent. Check your email (and your spam folder).';}
+  }catch(e){AU.err=aerr(e);}
+  AU.busy=false;
+  if(done){AU.open=false;AU.f=null;S.welcomed=true;adoptName();retryPending();ON.tried=false;}
+  render(!done);
+}
+document.addEventListener('keydown',ev=>{if(ev.key=='Enter'&&AU.open&&ev.target&&/INPUT/.test(ev.target.tagName)){ev.preventDefault();authSubmit();}});
+function fbInit(){
+  if(!fbOn())return;
+  if(me()){
+    adoptName();render();
+    token().then(()=>retryPending()).catch(e=>{if(/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_NOT_FOUND|USER_DISABLED/.test(e.message)){doLogout();render(true);}});
+  }else if(!S.welcomed&&S.tab!='stream'&&!clean){AU.open=true;AU.mode='welcome';render(true);}
+}
 document.addEventListener('change',ev=>{
+  if(ev.target.id=='onsel'){ON.course=ev.target.value;ON.rows=null;ON.tried=false;render();return;}
   if(ev.target.id=='lbsel'){S.lbf=ev.target.value;render();return;}
   if(ev.target.id=='achsel'){S.achp=ev.target.value;render();return;}
   if(ev.target.id!='csel')return;
@@ -1001,7 +1195,7 @@ document.addEventListener('change',ev=>{
   render();
 });
 document.addEventListener('keydown',ev=>{
-  if(S.tab!='stream'||modal||ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  if(S.tab!='stream'||modal||AU.open||ev.ctrlKey||ev.metaKey||ev.altKey)return;
   if(/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName))return;
   const k=ev.key,sc=S.scores[selp];
   if(k=='ArrowRight')nextHole();
@@ -1066,6 +1260,11 @@ document.addEventListener('click',ev=>{
   }
   else if(a=='mchoice'){const m=modal;modal=null;if(m&&m.fn)m.fn(d.v);}
   else if(a=='mcancel')modal=null;
+  else if(a=='auopen'){AU.open=true;AU.mode=d.v;AU.err='';AU.msg='';}
+  else if(a=='auclose'){AU.open=false;S.welcomed=true;AU.f=null;}
+  else if(a=='ausubmit'){authSubmit();}
+  else if(a=='aulogout'){doLogout();AU.open=false;AU.f=null;}
+  else if(a=='onrefresh'){ON.tried=false;}
   else if(a=='tab')S.tab=d.v;
   else if(a=='theme'){if(validTheme(d.v)){S.theme=d.v;themeOv=null;}}
   else if(a=='celebtoggle')S.celebrate=!S.celebrate;
@@ -1168,4 +1367,5 @@ document.addEventListener('click',ev=>{
   render();
 });
 render();
+fbInit();
 </script></body></html>
